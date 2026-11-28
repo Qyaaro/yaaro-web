@@ -1353,7 +1353,7 @@ try {
       div.ontouchend = () => clearTimeout(_lp);
       div.ontouchcancel = () => clearTimeout(_lp);
       div.ontouchmove = () => clearTimeout(_lp);
-      div.oncontdiv.ontouchmove = () => clearTimeout(_lp);extmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
+      div.oncontextmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
       div.innerHTML = `
         ${avatarHtml(u)}
         <div class="chat-info">
@@ -1457,7 +1457,9 @@ try {
 
   function openChat(u) {
     if (userData && u && u.uid && hiddenChats && hiddenChats[u.uid]) {
+      delete hiddenChats[u.uid];
       db.ref("hiddenChats/" + userData.uid + "/" + u.uid).remove();
+      try { renderChats(); } catch (e) {}
     }
 
     currentChat = u; msgEls = {}; Object.keys(fileDataMap).forEach(k => delete fileDataMap[k]);
