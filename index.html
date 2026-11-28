@@ -1220,11 +1220,12 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
     const online = isOnline(u) ? '<div class="online-dot"></div>' : '';
     if (u.photoURL) {
       const pu = safeUrl(u.photoURL);
-      if (pu) return `<div class="avatar" style="background-image:url('\( {esc(pu)}');background-color:transparent;"> \){online}</div>`;
+      if (pu) {
+        return '<div class="avatar" style="background-image:url(\'' + esc(pu) + '\');background-color:transparent;">' + online + '</div>';
+      }
     }
-    return `<div class="avatar">${letter}${online}</div>`;
-  }return `\u003Cdiv class=\"avatar\">${letter}${online}\u003C/div>`;
-
+    return '<div class="avatar">' + letter + online + '</div>';
+  }
   // Unread counts: unread[roomId] = number
   let unreadCounts = {};
 
