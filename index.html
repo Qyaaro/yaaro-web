@@ -1345,10 +1345,15 @@ try {
       div.onclick = () => openChat(u);
       // Long-press → delete chat for me
       let _lp;
-      div.ontouchstart = (e) => { _lp = setTimeout(() => { openChatListMenu(u, room, e); }, 550); };
+      div.ontouchstart = (e) => {
+        if (e.touches && e.touches.length !== 1) return;
+        clearTimeout(_lp);
+        _lp = setTimeout(() => { openChatListMenu(u, room, e); }, 650);
+      };
       div.ontouchend = () => clearTimeout(_lp);
+      div.ontouchcancel = () => clearTimeout(_lp);
       div.ontouchmove = () => clearTimeout(_lp);
-      div.oncontextmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
+      div.oncontdiv.ontouchmove = () => clearTimeout(_lp);extmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
       div.innerHTML = `
         ${avatarHtml(u)}
         <div class="chat-info">
