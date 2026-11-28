@@ -3501,23 +3501,70 @@ async function switchCamera() {
     reader.readAsDataURL(file);
   }
 
-  function showScreen(id) {
+  function showScreen(id, opts) {
+    opts = opts || {};
     document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
-    document.getElementById(id).classList.add("active");
+    const el = document.getElementById(id);
+    if (el) el.classList.add("active");
     if (id === "contacts-screen") renderContacts();
+    if (!opts.fromBack) {
+      try { history.pushState({ yaaroScreen: id }, ""); } catch (e) {}
+    }
   }
   function goNav(tab) {
     if (tab==="chats") showScreen("chats-screen");
     else if (tab==="calls") showScreen("calls-screen");
     else if (tab==="contacts") showScreen("contacts-screen");
   }
-  function backToChats() {
+  function backToChats(fromBack) {
     if (messagesRef) messagesRef.off();
     if (currentChat) db.ref("users/"+currentChat.uid).off();
     currentChat = null; msgEls = {};
     exitSelectMode();
-    showScreen("chats-screen");
+    showScreen("chats-screen", { fromBack: !!fromBack });
   }
+  function handleSystemBack() {
+    const lb = document.getElementById("lightbox");
+    if (lb && lb.classList.contains("active")) {
+      closeLightbox();
+      return true;
+    }
+    const menus = ["chat-menu", "chat-list-menu", "call-hist-menu", "settings-menu", "msg-menu"];
+    for (let i = 0; i < menus.length; i++) {
+      const m = document.getElementById(menus[i]);
+      if (m && m.style.display === "block") {
+        m.style.display = "none";
+        return true;
+      }
+    }
+    const active = document.querySelector(".screen.active");
+    const id = active ? active.id : "";
+    if (id === "chat-screen") {
+      backToChats(true);
+      return true;
+    }
+    if (id === "contacts-screen" || id === "calls-screen" || id === "settings-screen" || id === "profile-screen") {
+      showScreen("chats-screen", { fromBack: true });
+      return true;
+    }
+    if (id === "signup-screen" || id === "forgot-screen" || id === "verify-screen") {
+      showScreen("login-screen", { fromBack: true });
+      return true;
+    }
+    if (id === "call-screen" || id === "incoming-call-screen") {
+      try { history.pushState({ yaaroScreen: id }, ""); } catch (e) {}
+      return true;
+    }
+    return false;
+  }
+
+  window.addEventListener("popstate", function () {
+    handleSystemBack();
+  });
+
+  window.yaaroOnBackPressed = function () {
+    return handleSystemBack();
+  };
   function doLogout() {
     if (userData) db.ref("users/"+userData.uid).update({ online:false, lastSeen:Date.now() });
     if (presenceTimer) clearInterval(presenceTimer);
