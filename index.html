@@ -3079,99 +3079,24 @@ async function switchCamera() {
     const lv = document.getElementById("local-video");
     const wantFacing = usingFrontCam ? "environment" : "user";
 
-    function findVideoSender() {
-      let s = pc.getSenders().find(x => x.track && x.track.kind === "video");
-      if (s) return s;
-      const tr = pc.getTransceivers().find(t =>
-        (t.sender && t.sender.track && t.sender.track.kind === "video") ||
-        (t.receiver && t.receiver.track && t.receiver.track.kind === "video")
-      );
-      return tr ? tr.sender : null;
-    }
-
-    async function attachTrack(newTrack) {
-      const sender = findVideoSender();
-      if (sender) await sender.replaceTrack(newTrack);
-      else pc.addTrack(newTrack, localStream);
-      localStream.getVideoTracks().slice().forEach(function (t) {
-        if (t !== newTrack) {
-          try { localStream.removeTrack(t); } catch (e) {}
-          try { t.stop(); } catch (e) {}
-        }
-      });
-      if (!localStream.getVideoTracks().includes(newTrack)) {
-        localStream.addTrack(newTrack);
-      }
-      if (callCamOff) newTrack.enabled = false;
-      if (lv) {
-        lv.srcObject = localStream;
-        if (!callCamOff) lv.style.display = "block";
-      }
-      try {
-        const face = newTrack.getSettings && newTrack.getSettings().facingMode;
-        if (face === "user") usingFrontCam = true;
-        else if (face === "environment") usingFrontCam = false;
-        else usingFrontCam = (wantFacing === "user");
-      } catch (e) {
-        usingFrontCam = (wantFacing === "user");
-      }
-    }
-
     try {
-      const oldTrack = localStream.getVideoTracks()[0] || null;
-
-      // Method 1: same track pe facingMode (kuch phones pe best)
-      if (oldTrack && oldTrack.applyConstraints) {
-        try {
-          await oldTrack.applyConstraints({ facingMode: { ideal: wantFacing } });
-          usingFrontCam = (wantFacing === "user");
-          cameraSwitching = false;
-          if (btn) setTimeout(function () { btn.classList.remove("active"); }, 200);
-          return;
-        } catch (e1) {}
-      }
-
-      // Method 2: enumerateDevices + deviceId
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cams = devices.filter(function (d) { return d.kind === "videoinput"; });
-        if (cams.length >= 2) {
-          const oldId = oldTrack && oldTrack.getSettings ? oldTrack.getSettings().deviceId : "";
-          let idx = cams.findIndex(function (c) { return c.deviceId === oldId; });
-          if (idx < 0) idx = 0;
-          const next = cams[(idx + 1) % cams.length];
-          const stream2 = await navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: { deviceId: { exact: next.deviceId } }
-          });
-          const t2 = stream2.getVideoTracks()[0];
-          if (t2) {
-            stream2.getTracks().forEach(function (t) {
-              if (t !== t2) try { t.stop(); } catch (e) {}
-            });
-            await attachTrack(t2);
-            cameraSwitching = false;
-            if (btn) setTimeout(function () { btn.classList.remove("active"); }, 200);
-            return;
-          }
-        }
-      } catch (e2) {}
-
-      // Method 3: stop old + facingMode getUserMedia
-      if (oldTrack) {
-        try { localStream.removeTrack(oldTrack); } catch (e) {}
-        try { oldTrack.stop(); } catch (e) {}
-      }
+      // 1) Purani camera FREE
+      localStream.getVideoTracks().forEach(function (t) {
+        try { localStream.removeTrack(t); } catch (e) {}
+        try { t.stop(); } catch (e) {}
+      });
       if (lv) lv.srcObject = null;
-      await new Promise(function (r) { setTimeout(r, 500); });
+      await new Promise(function (r) { setTimeout(r, 350); });
 
-      let newStream = null;
-      const tries = [
+      // 2) Nayi camera
+      var newStream = null;
+      var tries = [
         { audio: false, video: { facingMode: { exact: wantFacing } } },
         { audio: false, video: { facingMode: { ideal: wantFacing } } },
-        { audio: false, video: { facingMode: wantFacing } }
+        { audio: false, video: { facingMode: wantFacing } },
+        { audio: false, video: true }
       ];
-      for (let i = 0; i < tries.length; i++) {
+      for (var i = 0; i < tries.length; i++) {
         try {
           newStream = await navigator.mediaDevices.getUserMedia(tries[i]);
           break;
@@ -3180,18 +3105,63 @@ async function switchCamera() {
         }
       }
       if (!newStream) throw new Error("Camera open fail");
-      const newTrack = newStream.getVideoTracks()[0];
+
+      var newTrack = newStream.getVideoTracks()[0];
       if (!newTrack) throw new Error("No track");
+
+      // 3) WebRTC sender
+      var sender = pc.getSenders().find(function (s) {
+        return s.track && s.track.kind === "video";
+      });
+      if (!sender) {
+        var tr = pc.getTransceivers().find(function (t) {
+          return (t.sender && t.sender.track && t.sender.track.kind === "video") ||
+            (t.receiver && t.receiver.track && t.receiver.track.kind === "video");
+        });
+        if (tr) sender = tr.sender;
+      }
+      if (sender) await sender.replaceTrack(newTrack);
+      else pc.addTrack(newTrack, localStream);
+
       newStream.getTracks().forEach(function (t) {
         if (t !== newTrack) try { t.stop(); } catch (e) {}
       });
-      await attachTrack(newTrack);
+      localStream.addTrack(newTrack);
+      if (callCamOff) newTrack.enabled = false;
+
+      if (lv) {
+        lv.srcObject = localStream;
+        if (!callCamOff) lv.style.display = "block";
+      }
+
+      // Actual facing se flag update
+      try {
+        var face = newTrack.getSettings && newTrack.getSettings().facingMode;
+        if (face === "user") usingFrontCam = true;
+        else if (face === "environment") usingFrontCam = false;
+        else usingFrontCam = !usingFrontCam;
+      } catch (e) {
+        usingFrontCam = !usingFrontCam;
+      }
     } catch (e) {
       console.warn("switchCamera", e);
       try {
-        const rec = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-        const t = rec.getVideoTracks()[0];
-        if (t) await attachTrack(t);
+        var rec = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        var t = rec.getVideoTracks()[0];
+        if (t) {
+          var s = pc.getSenders().find(function (x) {
+            return x.track && x.track.kind === "video";
+          });
+          if (s) await s.replaceTrack(t);
+          localStream.getVideoTracks().forEach(function (x) {
+            try { x.stop(); } catch (err) {}
+          });
+          localStream.addTrack(t);
+          if (lv) {
+            lv.srcObject = localStream;
+            lv.style.display = "block";
+          }
+        }
       } catch (e2) {}
     } finally {
       cameraSwitching = false;
