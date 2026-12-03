@@ -535,7 +535,7 @@
       <div class="error-msg" id="login-error"></div>
       <div class="form-group">
         <label>Email or Username</label>
-        <input type="text" id="login-email" placeholder="Email ya Username">
+        <input type="text" id="login-email" placeholder="@mk3765 ya email">
       </div>
       <div class="form-group">
         <label>Password</label>
@@ -574,8 +574,8 @@
       <div class="form-group"><label>Email</label><input type="email" id="signup-email" placeholder="apna@email.com"></div>
       <div class="form-group">
         <label>Username</label>
-        <input type="text" id="signup-username" placeholder="e.g. Aryan27" maxlength="20" minlength="6">
-        <div class="hint">6–20 chars · letters, numbers, _ only · no spaces</div>
+       <input type="text" id="signup-username" placeholder="mk3765 → @mk3765" maxlength="12" minlength="8">
+        <div class="hint">8–12 chars · letter + number mix · login pe @mk3765</div>
       </div>
       <div class="form-group">
         <label>Password</label>
@@ -941,7 +941,13 @@
       && /[^A-Za-z0-9\s]/.test(p)
       && !/\s/.test(p);
   }
-
+function normalizeUsername(raw) {
+    return String(raw || "").trim().replace(/^@+/, "").toLowerCase();
+  }
+  function displayUsername(u) {
+    const n = normalizeUsername(u);
+    return n ? "@" + n : "";
+  }
 async function syncYaaroNativeAuth(user) {
     if (!window.YaaroAndroid ||
         typeof window.YaaroAndroid.setFirebaseIdToken !== "function") return;
@@ -1046,49 +1052,76 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
   });
 
   function doLogin() {
-    const input = document.getElementById("login-email").value.trim();
+    const inputRaw = document.getElementById("login-email").value.trim();
     const pass = document.getElementById("login-password").value;
     const err = document.getElementById("login-error");
     err.style.display = "none";
-    if (!input || !pass) { err.textContent = "Email/Username aur Password likho"; err.style.display = "block"; return; }
+    if (!inputRaw || !pass) {
+      err.textContent = "Email / @username aur Password likho";
+      err.style.display = "block";
+      return;
+    }
     const btn = document.getElementById("login-btn");
-    btn.disabled = true; btn.textContent = "Logging in...";
+    btn.disabled = true;
+    btn.textContent = "Logging in...";
 
     const tryLogin = (email) => {
       auth.signInWithEmailAndPassword(email, pass)
-        .then(c => { btn.disabled = false; btn.textContent = "Login"; if (!c.user.emailVerified) showScreen("verify-screen"); })
+        .then(c => {
+          btn.disabled = false;
+          btn.textContent = "Login";
+          if (!c.user.emailVerified) showScreen("verify-screen");
+        })
         .catch(e => {
-          btn.disabled = false; btn.textContent = "Login";
-          err.textContent = e.code.includes("invalid") || e.code.includes("wrong") || e.code.includes("user-not-found") ? "Email/Username ya Password galat" : "Login fail";
+          btn.disabled = false;
+          btn.textContent = "Login";
+          const code = (e && e.code) || "";
+          err.textContent = (code.indexOf("invalid") >= 0 || code.indexOf("wrong") >= 0 || code.indexOf("user-not-found") >= 0)
+            ? "Email/@username ya Password galat"
+            : "Login fail";
           err.style.display = "block";
         });
     };
 
-    // Agar @ hai to email, warna username se email dhundo
-    if (input.includes("@")) {
-      tryLogin(input);
-    } else {
-      db.ref("users").once("value").then(snap => {
-        const users = snap.val() || {};
-        let foundEmail = null;
-        for (let uid in users) {
-          if (users[uid].username && users[uid].username.toLowerCase() === input.toLowerCase()) {
-            foundEmail = users[uid].email;
-            break;
-          }
-        }
-        if (foundEmail) tryLogin(foundEmail);
-        else {
-          btn.disabled = false; btn.textContent = "Login";
-          err.textContent = "Yeh username nahi mila";
-          err.style.display = "block";
-        }
-      }).catch(() => {
-        btn.disabled = false; btn.textContent = "Login";
-        err.textContent = "Network error";
-        err.style.display = "block";
-      });
+    // Email: beech mein @  (user@gmail.com)
+    if (inputRaw.indexOf("@") > 0) {
+      tryLogin(inputRaw);
+      return;
     }
+
+    // Username: sirf @mk3765
+    if (inputRaw.charAt(0) !== "@") {
+      btn.disabled = false;
+      btn.textContent = "Login";
+      err.textContent = "Username @ se shuru karo (e.g. @mk3765) ya email likho";
+      err.style.display = "block";
+      return;
+    }
+
+    const key = normalizeUsername(inputRaw);
+    if (key.length < 8 || key.length > 12) {
+      btn.disabled = false;
+      btn.textContent = "Login";
+      err.textContent = "Username 8–12 characters (e.g. @mk3765)";
+      err.style.display = "block";
+      return;
+    }
+
+    db.ref("usernames/" + key).once("value").then(snap => {
+      const row = snap.val();
+      if (row && row.email) tryLogin(row.email);
+      else {
+        btn.disabled = false;
+        btn.textContent = "Login";
+        err.textContent = "Yeh username nahi mila";
+        err.style.display = "block";
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = "Login";
+      err.textContent = "Network error — Firebase Rules / net check karo";
+      err.style.display = "block";
+    });
   }
 
   function doForgot() {
@@ -1104,7 +1137,7 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
 
   function doSignup() {
     const email = document.getElementById("signup-email").value.trim();
-    const username = document.getElementById("signup-username").value.trim();
+    const username = normalizeUsername(document.getElementById("signup-username").value);
     const pass = document.getElementById("signup-password").value;
     const conf = document.getElementById("signup-confirm").value;
     const country = document.getElementById("signup-country").value;
@@ -1113,40 +1146,96 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
     const ok = document.getElementById("signup-success");
     err.style.display = ok.style.display = "none";
 
-    if (!email || !username || !pass || !conf || !country) { err.textContent = "Saare fields bharo"; err.style.display = "block"; return; }
-    if (username.length < 6 || username.length > 20) { err.textContent = "Username 6–20 characters hona chahiye"; err.style.display = "block"; return; }
-    if (!/^[a-zA-Z0-9_]+$/.test(username)) { err.textContent = "Username mein sirf letters, numbers, _ allowed (no spaces/special)"; err.style.display = "block"; return; }
-    if (!isStrong(pass)) { err.textContent = "Password 8–32 characters (A-Z, a-z, 0-9, aur koi bhi special symbol, no space)"; err.style.display = "block"; return; }
-    if (pass !== conf) { err.textContent = "Password match nahi"; err.style.display = "block"; return; }
-    if (!agree) { err.textContent = "Agree checkbox tick karo"; err.style.display = "block"; return; }
+    if (!email || !username || !pass || !conf || !country) {
+      err.textContent = "Saare fields bharo";
+      err.style.display = "block";
+      return;
+    }
+    if (username.length < 8 || username.length > 12) {
+      err.textContent = "Username 8–12 characters (e.g. mk3765 → @mk3765)";
+      err.style.display = "block";
+      return;
+    }
+    if (!/^[a-z0-9]+$/.test(username)) {
+      err.textContent = "Sirf letters aur numbers (no space / special / _)";
+      err.style.display = "block";
+      return;
+    }
+    if (!/[a-z]/.test(username) || !/[0-9]/.test(username)) {
+      err.textContent = "Mix chahiye: kam se kam 1 letter + 1 number";
+      err.style.display = "block";
+      return;
+    }
+    if (!isStrong(pass)) {
+      err.textContent = "Password 8–32 characters (A-Z, a-z, 0-9, aur koi bhi special symbol, no space)";
+      err.style.display = "block";
+      return;
+    }
+    if (pass !== conf) {
+      err.textContent = "Password match nahi";
+      err.style.display = "block";
+      return;
+    }
+    if (!agree) {
+      err.textContent = "Agree checkbox tick karo";
+      err.style.display = "block";
+      return;
+    }
 
     const btn = document.getElementById("signup-btn");
-    btn.disabled = true; btn.textContent = "Checking...";
+    btn.disabled = true;
+    btn.textContent = "Checking...";
 
-    db.ref("users").once("value").then(snap => {
-      const users = snap.val() || {};
-      for (let u in users) if (users[u].username?.toLowerCase() === username.toLowerCase()) {
-        err.textContent = "Username already taken"; err.style.display = "block";
-        btn.disabled = false; btn.textContent = "Signup"; return;
+    db.ref("usernames/" + username).once("value").then(snap => {
+      if (snap.exists()) {
+        err.textContent = "Username already taken";
+        err.style.display = "block";
+        btn.disabled = false;
+        btn.textContent = "Signup";
+        return;
       }
       btn.textContent = "Creating...";
       const code = countryCodes[country] || "+91";
-      let num = ""; for (let i=0;i<8;i++) num += Math.floor(Math.random()*10);
+      let num = "";
+      for (let i = 0; i < 8; i++) num += Math.floor(Math.random() * 10);
       const uniqueID = code + "-" + num;
 
       auth.createUserWithEmailAndPassword(email, pass)
         .then(cred => cred.user.sendEmailVerification().then(() =>
-          db.ref("users/" + cred.user.uid).set({
-            username, uniqueID, country, email, uid: cred.user.uid,
-            lastSeen: Date.now(), online: false, verified: false
-          })
+          Promise.all([
+            db.ref("users/" + cred.user.uid).set({
+              username: username,
+              uniqueID: uniqueID,
+              country: country,
+              email: email,
+              uid: cred.user.uid,
+              lastSeen: Date.now(),
+              online: false,
+              verified: false
+            }),
+            db.ref("usernames/" + username).set({
+              email: email,
+              uid: cred.user.uid
+            })
+          ])
         ))
-        .then(() => { ok.textContent = "Account ban gaya! Email verify karo."; ok.style.display = "block"; btn.disabled = false; btn.textContent = "Signup"; })
+        .then(() => {
+          ok.textContent = "Account ban gaya! Email verify karo. Login: @" + username;
+          ok.style.display = "block";
+          btn.disabled = false;
+          btn.textContent = "Signup";
+        })
         .catch(e => {
-          btn.disabled = false; btn.textContent = "Signup";
+          btn.disabled = false;
+          btn.textContent = "Signup";
           err.textContent = e.code === "auth/email-already-in-use" ? "Email already registered" : "Signup fail";
           err.style.display = "block";
         });
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = "Signup";
+      err.textContent = "Network error — Rules / net check karo";
+      err.style.display = "block";
     });
   }
 
