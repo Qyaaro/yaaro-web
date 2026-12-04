@@ -1446,7 +1446,7 @@ try {
       div.innerHTML = `
         ${avatarHtml(u)}
         <div class="chat-info">
-          <div class="top"><span class="name">${pinned?"📌 ":""}${esc(u.username)}</span><span class="time">${fmtList(last.time)}</span></div>
+          <div class="top"><span class="name">\( {pinned?"📌 ":""} \){esc(displayUsername(u.username))}</span><span class="time">${fmtList(last.time)}</span></div>
           <div class="preview" style="${isUnread?'color:#e8eaed;font-weight:500':''}">${(last.sender===userData.uid?'You: ':'')+esc(last.text)}</div>
         </div>
         ${isUnread?'<div class="unread">'+(count>99?'99+':count)+'</div>':''}`;
@@ -1522,7 +1522,7 @@ try {
       div.innerHTML = `
         ${avatarHtml(u)}
         <div class="chat-info">
-          <div class="top"><span class="name">${esc(u.username)}</span></div>
+          <div class="top"><span class="name">${esc(displayUsername(u.username))}</span></div>
           <div class="preview">${u.uniqueID || ''}</div>
         </div>`;
       list.appendChild(div);
@@ -1552,7 +1552,7 @@ try {
     }
 
     currentChat = u; msgEls = {}; Object.keys(fileDataMap).forEach(k => delete fileDataMap[k]);
-    document.getElementById("chat-name").textContent = u.username;
+    document.getElementById("chat-name").textContent = displayUsername(u.username);
     const chatAv = document.getElementById("chat-av");
     if (u.photoURL) {
       chatAv.style.backgroundImage = `url('${u.photoURL}')`;
@@ -3452,7 +3452,7 @@ async function switchCamera() {
       div.innerHTML = `
         ${avHtml}
         <div class="chat-info">
-          <div class="top"><span class="name">${esc(c.otherName||"User")}</span><span class="time">${fmtList(c.time)}</span></div>
+          <div class="top"><span class="name">\( {esc(displayUsername(c.otherName||"User"))}</span><span class="time"> \){fmtList(c.time)}</span></div>
           <div class="preview" style="${c.result==='missed'||c.result==='rejected'?'color:#f85149':''}">${icon} ${dir} · ${statusTxt}</div>
         </div>`;
       list.appendChild(div);
@@ -3508,7 +3508,7 @@ async function switchCamera() {
 
   function updateProfile() {
     if (!userData) return;
-    document.getElementById("prof-name").textContent = userData.username;
+    document.getElementById("prof-name").textContent = displayUsername(userData.username);
     const av = document.getElementById("prof-av");
     if (userData.photoURL) {
       av.style.backgroundImage = `url('${userData.photoURL}')`;
@@ -3521,7 +3521,7 @@ async function switchCamera() {
     }
     document.getElementById("prof-id").textContent = userData.uniqueID;
     document.getElementById("prof-email").textContent = userData.email || "-";
-    document.getElementById("prof-user").textContent = userData.username;
+    document.getElementById("prof-user").textContent = displayUsername(userData.username);
     document.getElementById("prof-uid").textContent = userData.uniqueID;
     document.getElementById("prof-country").textContent = userData.country;
     renderBlockedList();
@@ -3538,7 +3538,7 @@ async function switchCamera() {
     }
     ids.forEach(uid => {
       const u = usersCache[uid];
-      const name = u ? u.username : uid.slice(0, 8) + "…";
+      const name = u ? displayUsername(u.username) : uid.slice(0, 8) + "…";
       const row = document.createElement("div");
       row.className = "info-row";
       row.style.cssText = "border:1px solid #21262d;border-radius:10px;margin-bottom:8px;align-items:center;";
