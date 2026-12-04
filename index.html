@@ -1558,6 +1558,9 @@ try {
     }
 
     currentChat = u; msgEls = {}; Object.keys(fileDataMap).forEach(k => delete fileDataMap[k]);
+    if (u.uid && usersCache[u.uid] && usersCache[u.uid].uniqueID) {
+      currentChat.uniqueID = usersCache[u.uid].uniqueID;
+    }
     document.getElementById("chat-name").textContent = displayUsername(u.username);
     const chatAv = document.getElementById("chat-av");
     if (u.photoURL) {
@@ -2349,7 +2352,12 @@ function saveFcmToken() {
     isCaller = true;
     callMuted = false;
     callCamOff = false;
-
+    callPeerUid = currentChat.uid;
+    callPeerName = currentChat.username;
+    // uniqueID usersCache se fill (agar currentChat mein nahi)
+    if (!currentChat.uniqueID && usersCache[currentChat.uid]) {
+      currentChat.uniqueID = usersCache[currentChat.uid].uniqueID || "";
+    }
     try {
       localStream = await navigator.mediaDevices.getUserMedia({
         audio: true,
@@ -2969,29 +2977,42 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
   }
 
   function setupCallUI(name, status, type) {
-    document.getElementById("call-name").textContent = name || "User";
+    document.getElementById("call-name").textContent = displayUsername(name || "User") || (name || "User");
     const av = document.getElementById("call-av");
     const peer = callPeerUid ? usersCache[callPeerUid] : null;
     if (peer && peer.photoURL) {
-      av.style.backgroundImage = `url('${peer.photoURL}')`;
-      av.textContent = "";
+      const pu = safeUrl(peer.photoURL);
+      if (pu) {
+        av.style.backgroundImage = "url('" + pu + "')";
+        av.textContent = "";
+      } else {
+        av.style.backgroundImage = "";
+        av.textContent = (name || "?")[0].toUpperCase();
+      }
     } else {
       av.style.backgroundImage = "";
       av.textContent = (name || "?")[0].toUpperCase();
     }
-    let uidText = (peer && peer.uniqueID) || "";
+
+    var uidText = "";
+    if (peer && peer.uniqueID) uidText = peer.uniqueID;
     if (!uidText && currentChat && callPeerUid === currentChat.uid) {
       uidText = currentChat.uniqueID || "";
     }
-    document.getElementById("call-sub").textContent = uidText;
+    if (!uidText && callPeerUid && usersCache[callPeerUid]) {
+      uidText = usersCache[callPeerUid].uniqueID || "";
+    }
+    document.getElementById("call-sub").textContent = uidText || "";
+
     if (!uidText && callPeerUid) {
-      db.ref("users/" + callPeerUid + "/uniqueID").once("value").then(s => {
-        const v = s.val();
+      db.ref("users/" + callPeerUid + "/uniqueID").once("value").then(function (s) {
+        var v = s.val();
         if (v) {
           document.getElementById("call-sub").textContent = v;
           if (usersCache[callPeerUid]) usersCache[callPeerUid].uniqueID = v;
+          if (currentChat && currentChat.uid === callPeerUid) currentChat.uniqueID = v;
         }
-      }).catch(() => {});
+      }).catch(function () {});
     }
     const st = document.getElementById("call-status");
     st.textContent = status;
