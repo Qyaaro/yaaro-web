@@ -1443,13 +1443,19 @@ try {
       div.ontouchcancel = () => clearTimeout(_lp);
       div.ontouchmove = () => clearTimeout(_lp);
       div.oncontextmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
-      div.innerHTML = `
-        ${avatarHtml(u)}
-        <div class="chat-info">
-          <div class="top"><span class="name">\( {pinned?"📌 ":""} \){esc(displayUsername(u.username))}</span><span class="time">${fmtList(last.time)}</span></div>
-          <div class="preview" style="${isUnread?'color:#e8eaed;font-weight:500':''}">${(last.sender===userData.uid?'You: ':'')+esc(last.text)}</div>
-        </div>
-        ${isUnread?'<div class="unread">'+(count>99?'99+':count)+'</div>':''}`;
+      const pin = pinned ? "📌 " : "";
+      const uname = esc(displayUsername(u.username));
+      const timeStr = fmtList(last.time);
+      const prevStyle = isUnread ? "color:#e8eaed;font-weight:500" : "";
+      const prevText = (last.sender === userData.uid ? "You: " : "") + esc(last.text || "");
+      const badge = isUnread ? '<div class="unread">' + (count > 99 ? "99+" : count) + "</div>" : "";
+      div.innerHTML =
+        avatarHtml(u) +
+        '<div class="chat-info">' +
+          '<div class="top"><span class="name">' + pin + uname + '</span><span class="time">' + timeStr + "</span></div>" +
+          '<div class="preview" style="' + prevStyle + '">' + prevText + "</div>" +
+        "</div>" +
+        badge;
       list.appendChild(div);
     });
   }
