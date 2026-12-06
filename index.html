@@ -510,6 +510,9 @@
       box-shadow: 0 4px 16px rgba(59,130,246,0.4);
       cursor: pointer; z-index: 10;
     }
+    #local-video::-webkit-media-controls { display: none !important; }
+    #remote-video::-webkit-media-controls { display: none !important; }
+    #local-video, #remote-video { background: #000; }
   </style>
 </head>
 <body>
@@ -756,7 +759,7 @@
       <div class="remote-avatar-fallback" id="remote-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:#0a0e17;z-index:1;">
         <div class="big-av" id="remote-fallback-av">?</div>
       </div>
-      <video id="local-video" autoplay playsinline muted onclick="swapCallVideos()" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:#1a1f2e;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);"></video>
+      <video id="local-video" autoplay playsinline webkit-playsinline muted defaultMuted onclick="swapCallVideos()" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:#1a1f2e;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);"></video>
       <div id="local-fallback" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;border-radius:14px;z-index:3;background:linear-gradient(135deg,#3b82f6,#7c3aed);align-items:center;justify-content:center;font-size:32px;color:#fff;border:2px solid rgba(59,130,246,0.6);"></div>
       <audio id="remote-audio" autoplay playsinline></audio>
 
@@ -3010,10 +3013,7 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
     document.getElementById("call-av").style.display = type === "video" ? "none" : "flex";
     document.getElementById("call-wave").style.display = type === "video" ? "none" : "flex";
     if (type === "video" && localStream) {
-      const lv = document.getElementById("local-video");
-      lv.srcObject = localStream;
-      lv.style.display = "block";
-      document.getElementById("local-fallback").style.display = "none";
+      attachLocalPreview(localStream);
     }
     // Reset control states
     document.getElementById("mute-btn").textContent = "🎤";
@@ -3238,7 +3238,27 @@ function showRemoteVideoStream(stream) {
       }
     }
   }
-
+function attachLocalPreview(stream) {
+    var lv = document.getElementById("local-video");
+    var lf = document.getElementById("local-fallback");
+    if (!lv) return;
+    lv.muted = true;
+    lv.defaultMuted = true;
+    lv.controls = false;
+    lv.setAttribute("playsinline", "true");
+    lv.setAttribute("webkit-playsinline", "true");
+    lv.removeAttribute("controls");
+    if (stream) {
+      lv.srcObject = stream;
+      if (!callCamOff) {
+        lv.style.display = "block";
+        if (lf) lf.style.display = "none";
+      }
+      var p = lv.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+  
   let cameraSwitching = false;
   
 async function switchCamera() {
@@ -3252,12 +3272,20 @@ async function switchCamera() {
     const wantFacing = usingFrontCam ? "environment" : "user";
 
     try {
-      // 1) Purani camera FREE
+      // 1) Purani camera FREE — video hide (Play icon avoid)
+      if (lv) {
+        lv.style.display = "none";
+        lv.srcObject = null;
+      }
+      var lf = document.getElementById("local-fallback");
+      if (lf) {
+        lf.style.display = "flex";
+        lf.textContent = (userData && userData.username) ? userData.username[0].toUpperCase() : "…";
+      }
       localStream.getVideoTracks().forEach(function (t) {
         try { localStream.removeTrack(t); } catch (e) {}
         try { t.stop(); } catch (e) {}
       });
-      if (lv) lv.srcObject = null;
       await new Promise(function (r) { setTimeout(r, 350); });
 
       // 2) Nayi camera
@@ -3301,10 +3329,9 @@ async function switchCamera() {
       localStream.addTrack(newTrack);
       if (callCamOff) newTrack.enabled = false;
 
-      if (lv) {
-        lv.srcObject = localStream;
-        if (!callCamOff) lv.style.display = "block";
-      }
+      localStream.addTrack(newTrack);
+      if (callCamOff) newTrack.enabled = false;
+      attachLocalPreview(localStream);
 
       // Actual facing se flag update
       try {
