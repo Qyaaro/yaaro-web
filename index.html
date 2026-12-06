@@ -2359,10 +2359,9 @@ function saveFcmToken() {
       currentChat.uniqueID = usersCache[currentChat.uid].uniqueID || "";
     }
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: type === "video"
-      });
+    localStream = await navigator.mediaDevices.getUserMedia(
+        getCallMediaConstraints(type === "video")
+      );
     } catch (e) {
       alert("Microphone" + (type === "video" ? "/Camera" : "") + " permission chahiye");
       return;
@@ -2373,7 +2372,8 @@ function saveFcmToken() {
 
     pc = new RTCPeerConnection(ICE_SERVERS);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
-
+    if (type === "video") applyVideoSenderQuality(pc);
+    
     pc.ontrack = (e) => {
       const remoteAudio = document.getElementById("remote-audio");
       if (e.streams && e.streams[0]) {
@@ -2754,10 +2754,9 @@ async function acceptCall() {
 
   // 3) Media after claim
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: callType === "video"
-    });
+    localStream = await navigator.mediaDevices.getUserMedia(
+      getCallMediaConstraints(callType === "video")
+    );
   } catch (e) {
     alert("Microphone permission chahiye");
     try {
@@ -2776,6 +2775,7 @@ async function acceptCall() {
 
   pc = new RTCPeerConnection(ICE_SERVERS);
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+  if (callType === "video") applyVideoSenderQuality(pc);
 
 pc.ontrack = (e) => {
     const remoteAudio = document.getElementById("remote-audio");
@@ -3073,7 +3073,42 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
       } catch (e) {}
     }, 4000);
   }
+function getCallMediaConstraints(wantVideo) {
+    const audio = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    };
+    if (!wantVideo) return { audio: audio, video: false };
+    return {
+      audio: audio,
+      video: {
+        facingMode: "user",
+        width: { ideal: 1280, min: 640 },
+        height: { ideal: 720, min: 480 },
+        frameRate: { ideal: 30, min: 15 }
+      }
+    };
+  }
 
+  async function applyVideoSenderQuality(pc) {
+    if (!pc) return;
+    try {
+      const senders = pc.getSenders();
+      for (let i = 0; i < senders.length; i++) {
+        const s = senders[i];
+        if (!s.track || s.track.kind !== "video") continue;
+        const params = s.getParameters();
+        if (!params.encodings || !params.encodings.length) {
+          params.encodings = [{}];
+        }
+        params.encodings[0].maxBitrate = 1500000;
+        params.encodings[0].maxFramerate = 30;
+        await s.setParameters(params);
+      }
+    } catch (e) {}
+  }
+  
 function showRemoteVideoStream(stream) {
     if (!stream || callType !== "video") return;
     const remoteVideo = document.getElementById("remote-video");
