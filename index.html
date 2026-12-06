@@ -2966,7 +2966,18 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
   }
 
   function setupCallUI(name, status, type) {
+    // Remote khali = Play icon mat dikhao
+    var rv0 = document.getElementById("remote-video");
+    var rf0 = document.getElementById("remote-fallback");
+    if (rv0) {
+      rv0.srcObject = null;
+      rv0.style.display = "none";
+      rv0.controls = false;
+    }
+    if (rf0) rf0.style.display = "none";
+
     document.getElementById("call-name").textContent = displayUsername(name || "User") || (name || "User");
+  
     const av = document.getElementById("call-av");
     const peer = callPeerUid ? usersCache[callPeerUid] : null;
     if (peer && peer.photoURL) {
@@ -3010,7 +3021,18 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
     const scw = document.getElementById("switch-cam-wrap");
     if (scw) scw.style.display = type === "video" ? "flex" : "none";
     document.getElementById("call-wave").classList.toggle("paused", type === "video");
-    document.getElementById("call-av").style.display = type === "video" ? "none" : "flex";
+    var cav = document.getElementById("call-av");
+    if (cav) {
+      if (type === "video") {
+        cav.style.display = "none";
+        cav.style.visibility = "hidden";
+      } else {
+        cav.style.display = "flex";
+        cav.style.visibility = "visible";
+        var letter = (name || "?").replace(/^@/, "");
+        cav.textContent = (letter[0] || "?").toUpperCase();
+      }
+    }
     document.getElementById("call-wave").style.display = type === "video" ? "none" : "flex";
     if (type === "video" && localStream) {
       attachLocalPreview(localStream);
@@ -3111,34 +3133,50 @@ function getCallMediaConstraints(wantVideo) {
   
 function showRemoteVideoStream(stream) {
     if (!stream || callType !== "video") return;
-    const remoteVideo = document.getElementById("remote-video");
-    const remoteAudio = document.getElementById("remote-audio");
-    const rf = document.getElementById("remote-fallback");
-    const layer = document.getElementById("call-ui-layer");
-    const callAv = document.getElementById("call-av");
+    var remoteVideo = document.getElementById("remote-video");
+    var remoteAudio = document.getElementById("remote-audio");
+    var rf = document.getElementById("remote-fallback");
+    var layer = document.getElementById("call-ui-layer");
+    var callAv = document.getElementById("call-av");
     if (!remoteVideo) return;
-
-    remoteStream = stream;
-    remoteVideo.srcObject = stream;
-    remoteVideo.controls = false;
-    remoteVideo.setAttribute("playsinline", "true");
-    remoteVideo.setAttribute("webkit-playsinline", "true");
-    remoteVideo.style.display = "block";
-    remoteVideo.style.objectFit = "cover";
-    remoteVideo.style.background = "#000";
-
-    if (rf) rf.style.display = "none";
-    if (callAv) callAv.style.display = "none";
-    if (layer) layer.style.opacity = "0.9";
-
-    const playP = remoteVideo.play();
-    if (playP && playP.catch) playP.catch(function () {});
 
     if (remoteAudio) {
       remoteAudio.srcObject = stream;
-      const ap = remoteAudio.play();
+      var ap = remoteAudio.play();
       if (ap && ap.catch) ap.catch(function () {});
     }
+
+    var vtracks = stream.getVideoTracks ? stream.getVideoTracks() : [];
+    if (!vtracks || !vtracks.length) return;
+
+    remoteStream = stream;
+    remoteVideo.controls = false;
+    remoteVideo.removeAttribute("controls");
+    remoteVideo.muted = false;
+    remoteVideo.setAttribute("playsinline", "true");
+    remoteVideo.setAttribute("webkit-playsinline", "true");
+    remoteVideo.srcObject = stream;
+    remoteVideo.style.objectFit = "cover";
+    remoteVideo.style.background = "#000";
+    remoteVideo.style.display = "none";
+    if (rf) rf.style.display = "none";
+    if (callAv) {
+      callAv.style.display = "none";
+      callAv.style.visibility = "hidden";
+    }
+
+    var tryShow = function () {
+      remoteVideo.style.display = "block";
+      if (layer) layer.style.opacity = "0.9";
+    };
+
+    var p = remoteVideo.play();
+    if (p && p.then) {
+      p.then(tryShow).catch(function () { tryShow(); });
+    } else {
+      tryShow();
+    }
+
     try { attachRemoteTrackMonitor(stream); } catch (e) {}
   }
   // Remote camera-off UI: only on explicit long mute — no polling (avoids auto on/off glitches)
