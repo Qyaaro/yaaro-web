@@ -510,10 +510,44 @@
       box-shadow: 0 4px 16px rgba(59,130,246,0.4);
       cursor: pointer; z-index: 10;
     }
-    #local-video::-webkit-media-controls { display: none !important; }
-    #remote-video::-webkit-media-controls { display: none !important; }
-    #local-video, #remote-video { background: #000; }
-  </style>
+    #local-video::-webkit-media-controls,
+    #remote-video::-webkit-media-controls,
+    #local-video::-webkit-media-controls-start-playback-button,
+    #remote-video::-webkit-media-controls-start-playback-button,
+    video::-webkit-media-controls,
+    video::-webkit-media-controls-start-playback-button {
+      display: none !important;
+      -webkit-appearance: none !important;
+      opacity: 0 !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    #local-video, #remote-video {
+      background: transparent !important;
+      object-fit: cover;
+    }
+    #local-video.pip {
+      position: absolute !important;
+      right: 14px !important;
+      top: 70px !important;
+      width: 96px !important;
+      height: 128px !important;
+      border-radius: 14px !important;
+      z-index: 3 !important;
+      border: 2px solid rgba(59,130,246,0.6);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+    #local-video.fullscreen {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0 !important;
+      z-index: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+</style>
 </head>
 <body>
 <div class="phone">
@@ -755,11 +789,11 @@
   <!-- CALL UI -->
   <div id="call-screen" class="screen">
     <div class="call-screen">
-      <video id="remote-video" autoplay playsinline webkit-playsinline onclick="swapCallVideos()" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0;"></video>
+      <video id="remote-video" autoplay playsinline webkit-playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onclick="swapCallVideos()" style="display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent;z-index:0;"></video>
       <div class="remote-avatar-fallback" id="remote-fallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:#0a0e17;z-index:1;">
         <div class="big-av" id="remote-fallback-av">?</div>
       </div>
-      <video id="local-video" autoplay playsinline webkit-playsinline muted defaultMuted onclick="swapCallVideos()" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:#1a1f2e;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);"></video>
+      <video id="local-video" autoplay playsinline webkit-playsinline muted defaultMuted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onclick="swapCallVideos()" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:transparent;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);"></video>
       <div id="local-fallback" style="display:none;position:absolute;right:14px;top:70px;width:96px;height:128px;border-radius:14px;z-index:3;background:linear-gradient(135deg,#3b82f6,#7c3aed);align-items:center;justify-content:center;font-size:32px;color:#fff;border:2px solid rgba(59,130,246,0.6);"></div>
       <audio id="remote-audio" autoplay playsinline></audio>
 
@@ -3035,7 +3069,8 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
     }
     document.getElementById("call-wave").style.display = type === "video" ? "none" : "flex";
     if (type === "video" && localStream) {
-      attachLocalPreview(localStream);
+      // Ringing / Connecting: local FULL screen
+      attachLocalPreview(localStream, "fullscreen");
     }
     // Reset control states
     document.getElementById("mute-btn").textContent = "🎤";
@@ -3155,9 +3190,8 @@ function showRemoteVideoStream(stream) {
     remoteVideo.muted = false;
     remoteVideo.setAttribute("playsinline", "true");
     remoteVideo.setAttribute("webkit-playsinline", "true");
+    remoteVideo.setAttribute("poster", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
     remoteVideo.srcObject = stream;
-    remoteVideo.style.objectFit = "cover";
-    remoteVideo.style.background = "#000";
     remoteVideo.style.display = "none";
     if (rf) rf.style.display = "none";
     if (callAv) {
@@ -3168,6 +3202,8 @@ function showRemoteVideoStream(stream) {
     var tryShow = function () {
       remoteVideo.style.display = "block";
       if (layer) layer.style.opacity = "0.9";
+      // Connected: local → PiP
+      if (localStream) attachLocalPreview(localStream, "pip");
     };
 
     var p = remoteVideo.play();
@@ -3176,9 +3212,9 @@ function showRemoteVideoStream(stream) {
     } else {
       tryShow();
     }
-
     try { attachRemoteTrackMonitor(stream); } catch (e) {}
   }
+  
   // Remote camera-off UI: only on explicit long mute — no polling (avoids auto on/off glitches)
   function attachRemoteTrackMonitor(stream) {
     if (!stream) return;
@@ -3263,70 +3299,87 @@ function showRemoteVideoStream(stream) {
       btn.textContent = "📷";
       btn.className = "call-btn" + (callCamOff ? " danger-active" : "");
     }
-    const lv = document.getElementById("local-video");
-    const lf = document.getElementById("local-fallback");
-    if (lv && lf) {
-      if (callCamOff) {
-        lv.style.display = "none";
-        lf.style.display = "flex";
-        lf.textContent = (userData?.username || "?")[0].toUpperCase();
-      } else {
-        lv.style.display = "block";
-        lf.style.display = "none";
+    if (callCamOff) {
+      setLocalVideoMode("hide");
+      var lf = document.getElementById("local-fallback");
+      if (lf) {
+        lf.style.display = isCallConnectedUI() ? "flex" : "none";
+        lf.textContent = (userData && userData.username) ? userData.username[0].toUpperCase() : "M";
+        if (isCallConnectedUI()) {
+          lf.style.right = "14px";
+          lf.style.top = "70px";
+          lf.style.width = "96px";
+          lf.style.height = "128px";
+        }
       }
+    } else if (localStream) {
+      attachLocalPreview(localStream, isCallConnectedUI() ? "pip" : "fullscreen");
     }
   }
-function attachLocalPreview(stream) {
+  
+// mode: "fullscreen" | "pip" | "hide"
+  function setLocalVideoMode(mode) {
     var lv = document.getElementById("local-video");
     var lf = document.getElementById("local-fallback");
     if (!lv) return;
+    lv.classList.remove("pip", "fullscreen");
+    if (mode === "hide") {
+      lv.style.display = "none";
+      if (lf) lf.style.display = "none";
+      return;
+    }
+    if (mode === "fullscreen") {
+      lv.classList.add("fullscreen");
+      lv.style.display = "block";
+      if (lf) lf.style.display = "none";
+    } else {
+      lv.classList.add("pip");
+      lv.style.display = "block";
+      if (lf) lf.style.display = "none";
+    }
+  }
+
+  function attachLocalPreview(stream, mode) {
+    var lv = document.getElementById("local-video");
+    if (!lv) return;
+    mode = mode || "pip";
     lv.muted = true;
     lv.defaultMuted = true;
     lv.controls = false;
+    lv.removeAttribute("controls");
     lv.setAttribute("playsinline", "true");
     lv.setAttribute("webkit-playsinline", "true");
-    lv.removeAttribute("controls");
+    lv.setAttribute("poster", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
     if (stream) {
       lv.srcObject = stream;
-      if (!callCamOff) {
-        lv.style.display = "block";
-        if (lf) lf.style.display = "none";
-      }
+      if (!callCamOff) setLocalVideoMode(mode);
+      else setLocalVideoMode("hide");
       var p = lv.play();
       if (p && p.catch) p.catch(function () {});
     }
+  }
+
+  function isCallConnectedUI() {
+    var st = document.getElementById("call-status");
+    var t = (st && st.textContent) || "";
+    return t.indexOf("Connected") === 0;
   }
   
   let cameraSwitching = false;
   
 async function switchCamera() {
-    if (callType !== "video" || !pc || !localStream) return;
+    if (callType !== "video" || !localStream) return;
     if (cameraSwitching) return;
     cameraSwitching = true;
-    const btn = document.getElementById("switch-cam-btn");
+    var btn = document.getElementById("switch-cam-btn");
     if (btn) btn.classList.add("active");
 
-    const lv = document.getElementById("local-video");
-    const wantFacing = usingFrontCam ? "environment" : "user";
+    var lv = document.getElementById("local-video");
+    var wantFacing = usingFrontCam ? "environment" : "user";
+    var mode = isCallConnectedUI() ? "pip" : "fullscreen";
 
     try {
-      // 1) Purani camera FREE — video hide (Play icon avoid)
-      if (lv) {
-        lv.style.display = "none";
-        lv.srcObject = null;
-      }
-      var lf = document.getElementById("local-fallback");
-      if (lf) {
-        lf.style.display = "flex";
-        lf.textContent = (userData && userData.username) ? userData.username[0].toUpperCase() : "…";
-      }
-      localStream.getVideoTracks().forEach(function (t) {
-        try { localStream.removeTrack(t); } catch (e) {}
-        try { t.stop(); } catch (e) {}
-      });
-      await new Promise(function (r) { setTimeout(r, 350); });
-
-      // 2) Nayi camera
+      // Stream mat hatao pehle — Play icon avoid: purani feed chalti rahe
       var newStream = null;
       var tries = [
         { audio: false, video: { facingMode: { exact: wantFacing } } },
@@ -3347,59 +3400,43 @@ async function switchCamera() {
       var newTrack = newStream.getVideoTracks()[0];
       if (!newTrack) throw new Error("No track");
 
-      // 3) WebRTC sender
-      var sender = pc.getSenders().find(function (s) {
-        return s.track && s.track.kind === "video";
-      });
-      if (!sender) {
-        var tr = pc.getTransceivers().find(function (t) {
-          return (t.sender && t.sender.track && t.sender.track.kind === "video") ||
-            (t.receiver && t.receiver.track && t.receiver.track.kind === "video");
+      // WebRTC replace (connected)
+      if (pc) {
+        var sender = pc.getSenders().find(function (s) {
+          return s.track && s.track.kind === "video";
         });
-        if (tr) sender = tr.sender;
+        if (!sender) {
+          var tr = pc.getTransceivers().find(function (t) {
+            return (t.sender && t.sender.track && t.sender.track.kind === "video") ||
+              (t.receiver && t.receiver.track && t.receiver.track.kind === "video");
+          });
+          if (tr) sender = tr.sender;
+        }
+        if (sender) await sender.replaceTrack(newTrack);
+        else pc.addTrack(newTrack, localStream);
       }
-      if (sender) await sender.replaceTrack(newTrack);
-      else pc.addTrack(newTrack, localStream);
 
+      // Purani tracks band
+      localStream.getVideoTracks().forEach(function (t) {
+        try { localStream.removeTrack(t); } catch (e) {}
+        try { t.stop(); } catch (e) {}
+      });
       newStream.getTracks().forEach(function (t) {
         if (t !== newTrack) try { t.stop(); } catch (e) {}
       });
       localStream.addTrack(newTrack);
       if (callCamOff) newTrack.enabled = false;
 
-      localStream.addTrack(newTrack);
-      if (callCamOff) newTrack.enabled = false;
-      attachLocalPreview(localStream);
-
-      // Actual facing se flag update
+      usingFrontCam = !usingFrontCam;
       try {
-        var face = newTrack.getSettings && newTrack.getSettings().facingMode;
-        if (face === "user") usingFrontCam = true;
-        else if (face === "environment") usingFrontCam = false;
-        else usingFrontCam = !usingFrontCam;
-      } catch (e) {
-        usingFrontCam = !usingFrontCam;
-      }
+        var s = newTrack.getSettings && newTrack.getSettings();
+        if (s && s.facingMode) usingFrontCam = (s.facingMode === "user");
+      } catch (e2) {}
+
+      attachLocalPreview(localStream, mode);
     } catch (e) {
       console.warn("switchCamera", e);
-      try {
-        var rec = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-        var t = rec.getVideoTracks()[0];
-        if (t) {
-          var s = pc.getSenders().find(function (x) {
-            return x.track && x.track.kind === "video";
-          });
-          if (s) await s.replaceTrack(t);
-          localStream.getVideoTracks().forEach(function (x) {
-            try { x.stop(); } catch (err) {}
-          });
-          localStream.addTrack(t);
-          if (lv) {
-            lv.srcObject = localStream;
-            lv.style.display = "block";
-          }
-        }
-      } catch (e2) {}
+      if (localStream) attachLocalPreview(localStream, mode);
     } finally {
       cameraSwitching = false;
       if (btn) setTimeout(function () { btn.classList.remove("active"); }, 200);
