@@ -547,6 +547,28 @@
       border: none !important;
       box-shadow: none !important;
     }
+    #remote-video.pip {
+      position: absolute !important;
+      right: 14px !important;
+      top: 70px !important;
+      width: 96px !important;
+      height: 128px !important;
+      border-radius: 14px !important;
+      z-index: 3 !important;
+      border: 2px solid rgba(59,130,246,0.6);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+    #remote-video.fullscreen {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0 !important;
+      z-index: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    
 </style>
 </head>
 <body>
@@ -2994,7 +3016,7 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
     callMuted = false;
     callCamOff = false;
     usingFrontCam = true;
-
+    pipSwapped = false;
     if (currentChat) showScreen("chat-screen");
     else showScreen("chats-screen");
   }
@@ -3009,7 +3031,7 @@ if (endedIsCaller && endedCallId && endedPeerUid && !wasConnected) {
       rv0.controls = false;
     }
     if (rf0) rf0.style.display = "none";
-
+    pipSwapped = false;
     document.getElementById("call-name").textContent = displayUsername(name || "User") || (name || "User");
   
     const av = document.getElementById("call-av");
@@ -3200,7 +3222,8 @@ function showRemoteVideoStream(stream) {
     }
 
     var tryShow = function () {
-      remoteVideo.style.display = "block";
+      pipSwapped = false;
+      setRemoteVideoMode("fullscreen");
       if (layer) layer.style.opacity = "0.9";
       // Connected: local → PiP
       if (localStream) attachLocalPreview(localStream, "pip");
@@ -3318,11 +3341,47 @@ function showRemoteVideoStream(stream) {
   }
   
 // mode: "fullscreen" | "pip" | "hide"
+  function clearVideoInlineLayout(el) {
+    if (!el) return;
+    el.style.position = "";
+    el.style.inset = "";
+    el.style.top = "";
+    el.style.right = "";
+    el.style.left = "";
+    el.style.bottom = "";
+    el.style.width = "";
+    el.style.height = "";
+    el.style.borderRadius = "";
+    el.style.border = "";
+    el.style.boxShadow = "";
+    el.style.zIndex = "";
+    el.style.background = "";
+  }
+
+  function setRemoteVideoMode(mode) {
+    var rv = document.getElementById("remote-video");
+    if (!rv) return;
+    rv.classList.remove("pip", "fullscreen");
+    clearVideoInlineLayout(rv);
+    if (mode === "hide") {
+      rv.style.display = "none";
+      return;
+    }
+    if (mode === "fullscreen") {
+      rv.classList.add("fullscreen");
+      rv.style.display = "block";
+    } else {
+      rv.classList.add("pip");
+      rv.style.display = "block";
+    }
+  }
+
   function setLocalVideoMode(mode) {
     var lv = document.getElementById("local-video");
     var lf = document.getElementById("local-fallback");
     if (!lv) return;
     lv.classList.remove("pip", "fullscreen");
+    clearVideoInlineLayout(lv);
     if (mode === "hide") {
       lv.style.display = "none";
       if (lf) lf.style.display = "none";
@@ -3366,30 +3425,60 @@ function showRemoteVideoStream(stream) {
   }
   
   let cameraSwitching = false;
-  
-async function switchCamera() {
+
+  async function switchCamera() {
     if (callType !== "video" || !localStream) return;
     if (cameraSwitching) return;
     cameraSwitching = true;
     var btn = document.getElementById("switch-cam-btn");
     if (btn) btn.classList.add("active");
 
-    var lv = document.getElementById("local-video");
     var wantFacing = usingFrontCam ? "environment" : "user";
     var mode = isCallConnectedUI() ? "pip" : "fullscreen";
 
     try {
-      // Stream mat hatao pehle — Play icon avoid: purani feed chalti rahe
+      // 1) Device list — Android pe sabse reliable
+      var targetId = null;
+      try {
+        var devices = await navigator.mediaDevices.enumerateDevices();
+        var cams = devices.filter(function (d) { return d.kind === "videoinput"; });
+        for (var i = 0; i < cams.length; i++) {
+          var label = (cams[i].label || "").toLowerCase();
+          var isBack = label.indexOf("back") >= 0 || label.indexOf("rear") >= 0 ||
+            label.indexOf("environment") >= 0 || label.indexOf("facing back") >= 0;
+          var isFront = label.indexOf("front") >= 0 || label.indexOf("user") >= 0 ||
+            label.indexOf("facing front") >= 0;
+          if (wantFacing === "environment" && isBack) { targetId = cams[i].deviceId; break; }
+          if (wantFacing === "user" && isFront) { targetId = cams[i].deviceId; break; }
+        }
+        // label empty (permission pehle) — index se try
+        if (!targetId && cams.length >= 2) {
+          targetId = usingFrontCam ? cams[1].deviceId : cams[0].deviceId;
+        }
+      } catch (e0) {}
+
+      // 2) Purani video track pehle band (Android camera lock)
+      localStream.getVideoTracks().forEach(function (t) {
+        try { localStream.removeTrack(t); } catch (e) {}
+        try { t.stop(); } catch (e) {}
+      });
+      await new Promise(function (r) { setTimeout(r, 200); });
+
+      // 3) Nayi camera
+      var tries = [];
+      if (targetId) {
+        tries.push({ audio: false, video: { deviceId: { exact: targetId } } });
+        tries.push({ audio: false, video: { deviceId: targetId } });
+      }
+      tries.push({ audio: false, video: { facingMode: { exact: wantFacing } } });
+      tries.push({ audio: false, video: { facingMode: { ideal: wantFacing } } });
+      tries.push({ audio: false, video: { facingMode: wantFacing } });
+      tries.push({ audio: false, video: true });
+
       var newStream = null;
-      var tries = [
-        { audio: false, video: { facingMode: { exact: wantFacing } } },
-        { audio: false, video: { facingMode: { ideal: wantFacing } } },
-        { audio: false, video: { facingMode: wantFacing } },
-        { audio: false, video: true }
-      ];
-      for (var i = 0; i < tries.length; i++) {
+      for (var j = 0; j < tries.length; j++) {
         try {
-          newStream = await navigator.mediaDevices.getUserMedia(tries[i]);
+          newStream = await navigator.mediaDevices.getUserMedia(tries[j]);
           break;
         } catch (err) {
           newStream = null;
@@ -3400,27 +3489,24 @@ async function switchCamera() {
       var newTrack = newStream.getVideoTracks()[0];
       if (!newTrack) throw new Error("No track");
 
-      // WebRTC replace (connected)
+      // 4) WebRTC sender replace
       if (pc) {
         var sender = pc.getSenders().find(function (s) {
           return s.track && s.track.kind === "video";
         });
         if (!sender) {
-          var tr = pc.getTransceivers().find(function (t) {
-            return (t.sender && t.sender.track && t.sender.track.kind === "video") ||
-              (t.receiver && t.receiver.track && t.receiver.track.kind === "video");
-          });
-          if (tr) sender = tr.sender;
+          var trs = pc.getTransceivers();
+          for (var k = 0; k < trs.length; k++) {
+            if (trs[k].sender && trs[k].sender.track && trs[k].sender.track.kind === "video") {
+              sender = trs[k].sender;
+              break;
+            }
+          }
         }
         if (sender) await sender.replaceTrack(newTrack);
         else pc.addTrack(newTrack, localStream);
       }
 
-      // Purani tracks band
-      localStream.getVideoTracks().forEach(function (t) {
-        try { localStream.removeTrack(t); } catch (e) {}
-        try { t.stop(); } catch (e) {}
-      });
       newStream.getTracks().forEach(function (t) {
         if (t !== newTrack) try { t.stop(); } catch (e) {}
       });
@@ -3429,13 +3515,27 @@ async function switchCamera() {
 
       usingFrontCam = !usingFrontCam;
       try {
-        var s = newTrack.getSettings && newTrack.getSettings();
-        if (s && s.facingMode) usingFrontCam = (s.facingMode === "user");
+        var st = newTrack.getSettings && newTrack.getSettings();
+        if (st && st.facingMode) usingFrontCam = (st.facingMode === "user");
       } catch (e2) {}
 
       attachLocalPreview(localStream, mode);
     } catch (e) {
       console.warn("switchCamera", e);
+      // fallback: agar stream toot gaya ho to dubara front try
+      try {
+        if (!localStream.getVideoTracks().length) {
+          var fs = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+          var ft = fs.getVideoTracks()[0];
+          if (ft) {
+            localStream.addTrack(ft);
+            if (pc) {
+              var s2 = pc.getSenders().find(function (s) { return s.track && s.track.kind === "video"; });
+              if (s2) await s2.replaceTrack(ft);
+            }
+          }
+        }
+      } catch (e3) {}
       if (localStream) attachLocalPreview(localStream, mode);
     } finally {
       cameraSwitching = false;
@@ -3461,28 +3561,31 @@ async function switchCamera() {
     if (lv) { lv.srcObject = localStream; if (!callCamOff) lv.style.display = "block"; }
     if (callCamOff) newTrack.enabled = false;
   }
-
-  let pipSwapped = false;
+  
+let pipSwapped = false;
   function swapCallVideos() {
     if (callType !== "video") return;
-    const local = document.getElementById("local-video");
-    const remote = document.getElementById("remote-video");
+    var local = document.getElementById("local-video");
+    var remote = document.getElementById("remote-video");
     if (!local || !remote) return;
+    if (remote.style.display === "none" || !remote.srcObject) return;
+
     pipSwapped = !pipSwapped;
     if (pipSwapped) {
-      // local becomes full screen, remote becomes small pip
-      local.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0;border-radius:0;border:none;";
-      remote.style.cssText = "display:block;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:#1a1f2e;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);";
+      // local full, remote PiP
+      setLocalVideoMode("fullscreen");
+      setRemoteVideoMode("pip");
       local.muted = true;
       remote.muted = false;
     } else {
-      remote.style.cssText = "display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0;border-radius:0;border:none;";
-      local.style.cssText = "display:block;position:absolute;right:14px;top:70px;width:96px;height:128px;object-fit:cover;border-radius:14px;z-index:3;background:#1a1f2e;border:2px solid rgba(59,130,246,0.6);box-shadow:0 4px 16px rgba(0,0,0,0.4);";
+      // remote full, local PiP
+      setRemoteVideoMode("fullscreen");
+      setLocalVideoMode(callCamOff ? "hide" : "pip");
       local.muted = true;
       remote.muted = false;
     }
   }
-
+  
   let speakerOn = true; // default loudspeaker on mobile WebView
   function toggleSpeaker() {
     speakerOn = !speakerOn;
