@@ -803,7 +803,8 @@
   <!-- Message action menu -->
   <div id="msg-menu" class="popup-menu" style="display:none;position:fixed;z-index:100;">
     <div id="msg-menu-edit" onclick="editMsg()">✏️ Edit</div>
-    <div onclick="deleteMsg()">🗑️ Delete</div>
+    <div id="msg-menu-del-everyone" onclick="deleteMsg('everyone')" style="display:none;color:#f85149;">🗑️ Delete for everyone</div>
+    <div id="msg-menu-del-me" onclick="deleteMsg('me')">🗑️ Delete for me</div>
     <div onclick="selectThisMsg()">☑️ Select</div>
     <div onclick="closeMsgMenu()">Cancel</div>
   </div>
@@ -1934,17 +1935,19 @@ function saveFcmToken() {
   }
 
   // ===== Message menu (long press) =====
-  function openMsgMenu(id, m, e) {
+ function openMsgMenu(id, m, e) {
     selectedMsgId = id;
     const menu = document.getElementById("msg-menu");
-    // Edit sirf apne non-deleted text pe
     const canEdit = !m.deleted && m.sender === userData.uid && (m.type === "text" || !m.type);
+    const isMine = m.sender === userData.uid;
     document.getElementById("msg-menu-edit").style.display = canEdit ? "block" : "none";
+    var everyone = document.getElementById("msg-menu-del-everyone");
+    if (everyone) everyone.style.display = isMine ? "block" : "none";
     menu.style.display = "block";
     menu.style.transform = "";
     if (e && e.clientX) {
       menu.style.left = Math.min(e.clientX, window.innerWidth - 200) + "px";
-      menu.style.top = Math.min(e.clientY, window.innerHeight - 150) + "px";
+      menu.style.top = Math.min(e.clientY, window.innerHeight - 180) + "px";
       menu.style.right = "auto";
     } else {
       menu.style.left = "50%";
@@ -1959,7 +1962,7 @@ function saveFcmToken() {
     selectedMsgId = null;
   }
   
-  function deleteMsg() {
+  function deleteMsg(mode) {
     if (!selectedMsgId || !currentChat || !userData) return;
     const id = selectedMsgId;
     const ref = db.ref("chats/"+roomId()+"/"+id);
@@ -1973,13 +1976,13 @@ function saveFcmToken() {
         closeMsgMenu();
       };
 
-      // Apna message → DB se hatao (dono sides se)
-      if (m.sender === userData.uid) {
+      // Delete for everyone = hard remove (sirf apna message)
+      if (mode === "everyone" && m.sender === userData.uid) {
         ref.remove().then(finish).catch(finish);
         return;
       }
 
-      // Dusre ka → sirf mere liye hide
+      // Delete for me (apna ya dusre ka)
       const deletedFor = m.deletedFor || {};
       deletedFor[userData.uid] = true;
       ref.update({ deletedFor: deletedFor }).then(finish).catch(finish);
