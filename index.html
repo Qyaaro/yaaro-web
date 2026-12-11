@@ -1608,7 +1608,7 @@ try {
       el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
     });
   }
-
+  const fileDataMap = {};
   function openChat(u) {
     if (userData && u && u.uid && hiddenChats && hiddenChats[u.uid]) {
       delete hiddenChats[u.uid];
@@ -1662,8 +1662,6 @@ try {
     showScreen("chat-screen");
     document.getElementById("msg-input").focus();
   }
-
-  const fileDataMap = {};
 
   function addMsg(id, m, box) {
     // Hide if this user deleted-for-me
@@ -1955,25 +1953,36 @@ function saveFcmToken() {
       menu.style.right = "auto";
     }
   }
+  
   function closeMsgMenu() {
     document.getElementById("msg-menu").style.display = "none";
     selectedMsgId = null;
   }
+  
   function deleteMsg() {
-    // Delete for me only — does NOT remove for the other user
     if (!selectedMsgId || !currentChat || !userData) return;
     const id = selectedMsgId;
     const ref = db.ref("chats/"+roomId()+"/"+id);
     ref.once("value").then(s => {
       const m = s.val();
       if (!m) { closeMsgMenu(); return; }
+
+      const finish = function () {
+        if (msgEls[id]) { msgEls[id].remove(); delete msgEls[id]; }
+        delete fileDataMap[id];
+        closeMsgMenu();
+      };
+
+      // Apna message → DB se hatao (dono sides se)
+      if (m.sender === userData.uid) {
+        ref.remove().then(finish).catch(finish);
+        return;
+      }
+
+      // Dusre ka → sirf mere liye hide
       const deletedFor = m.deletedFor || {};
       deletedFor[userData.uid] = true;
-      ref.update({ deletedFor: deletedFor }).then(() => {
-        // Hide locally for this user
-        if (msgEls[id]) { msgEls[id].remove(); delete msgEls[id]; }
-      });
-      closeMsgMenu();
+      ref.update({ deletedFor: deletedFor }).then(finish).catch(finish);
     });
   }
 
@@ -2015,24 +2024,30 @@ function saveFcmToken() {
   function updateSelectCount() {
     document.getElementById("select-count").textContent = selectedMsgs.size + " selected";
   }
+  
   function deleteSelected() {
     if (!selectedMsgs.size || !currentChat || !userData) return;
-    if (!confirm(selectedMsgs.size + " messages delete karein? (sirf aapke liye)")) return;
+    if (!confirm(selectedMsgs.size + " messages delete karein?")) return;
     const room = roomId();
     const ids = [...selectedMsgs];
     ids.forEach(id => {
       const ref = db.ref("chats/"+room+"/"+id);
       ref.once("value").then(s => {
         const m = s.val() || {};
-        const deletedFor = m.deletedFor || {};
-        deletedFor[userData.uid] = true;
-        ref.update({ deletedFor: deletedFor });
+        if (m.sender === userData.uid) {
+          ref.remove();
+        } else {
+          const deletedFor = m.deletedFor || {};
+          deletedFor[userData.uid] = true;
+          ref.update({ deletedFor: deletedFor });
+        }
       });
       if (msgEls[id]) { msgEls[id].remove(); delete msgEls[id]; }
+      delete fileDataMap[id];
     });
     exitSelectMode();
   }
-
+  
   function toggleSettingsMenu(e) {
     if (e) e.stopPropagation();
     const menu = document.getElementById("settings-menu");
@@ -2057,6 +2072,7 @@ function saveFcmToken() {
       closeMsgMenu();
     });
   }
+  
   function cancelEdit() {
     editingMsgId = null;
     document.getElementById("edit-bar").style.display = "none";
@@ -2093,8 +2109,28 @@ function saveFcmToken() {
     db.ref("unread/"+userData.uid+"/"+room).set(0);
     document.getElementById("messages").innerHTML = "";
     msgEls = {};
+    Object.keys(fileDataMap).forEach(k => delete fileDataMap[k]);
     window._chatClearedAt = window._chatClearedAt || {};
     window._chatClearedAt[room] = clearedAt;
+
+    // Chat list preview update (shared lastMessages)
+    db.ref("lastMessages/" + room).once("value").then(function (s) {
+      var cur = s.val() || {};
+      db.ref("lastMessages/" + room).set({
+        text: "Chat cleared",
+        sender: userData.uid,
+        time: clearedAt,
+        status: cur.status || "read"
+      });
+    }).catch(function () {
+      db.ref("lastMessages/" + room).set({
+        text: "Chat cleared",
+        sender: userData.uid,
+        time: clearedAt,
+        status: "read"
+      });
+    });
+    try { renderChats(); } catch (e) {}
   }
   function blockUser() {
     document.getElementById("chat-menu").style.display = "none";
