@@ -1703,8 +1703,17 @@ try {
     box.appendChild(div);
     msgEls[id] = div;
     box.scrollTop = box.scrollHeight;
-    if (!sent && (!m.status || m.status==="sent") && !m.deleted) {
-      db.ref("chats/"+roomId()+"/"+id+"/status").set("delivered");
+    if (!sent && !m.deleted && m.status !== "read") {
+      var chatOpen = currentChat && roomId() &&
+        document.getElementById("chat-screen") &&
+        document.getElementById("chat-screen").classList.contains("active") &&
+        !document.hidden;
+      if (chatOpen) {
+        db.ref("chats/"+roomId()+"/"+id+"/status").set("read");
+        if (userData) db.ref("unread/"+userData.uid+"/"+roomId()).set(0);
+      } else if (!m.status || m.status === "sent") {
+        db.ref("chats/"+roomId()+"/"+id+"/status").set("delivered");
+      }
     }
     // Notify if message from other and chat not focused
     if (!sent && m && !m.deleted && document.hidden) {
@@ -1805,20 +1814,28 @@ try {
       meta.innerHTML = `${fmtTime(m.time)}${m.edited?'<span class="edited-tag">(edited)</span>':''}${ticks(m.status||"sent")}`;
     }
   }
+  
   function ticks(s) {
     if (s==="read") return '<span class="ticks read">✓✓</span>';
     if (s==="delivered") return '<span class="ticks">✓✓</span>';
     return '<span class="ticks">✓</span>';
   }
   function roomId() { return currentChat ? [userData.uid, currentChat.uid].sort().join("_") : ""; }
+  
   function markRead(room) {
-    db.ref("chats/"+room).once("value").then(s => {
-      const ms = s.val()||{};
-      for (let id in ms) if (ms[id].sender !== userData.uid && ms[id].status !== "read")
-        db.ref("chats/"+room+"/"+id+"/status").set("read");
-    });
-    // Clear unread count
-    if (userData) db.ref("unread/" + userData.uid + "/" + room).set(0);
+    if (!userData || !room) return;
+    // Existing unread messages → read
+    db.ref("chats/" + room).once("value").then(s => {
+      const ms = s.val() || {};
+      Object.keys(ms).forEach(function (id) {
+        var m = ms[id];
+        if (!m || m.sender === userData.uid) return;
+        if (m.status === "read") return;
+        if (m.deleted) return;
+        db.ref("chats/" + room + "/" + id + "/status").set("read");
+      });
+    }).catch(function () {});
+    db.ref("unread/" + userData.uid + "/" + room).set(0);
   }
 
 function saveFcmToken() {
