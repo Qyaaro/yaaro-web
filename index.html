@@ -982,6 +982,7 @@
 
   const countryCodes = { India:"+91", USA:"+1", UK:"+44", Pakistan:"+92", Bangladesh:"+880", UAE:"+971" };
   let userData = null, currentChat = null, messagesRef = null, presenceTimer = null;
+  let chatPeerStatusRef = null;
   let usersCache = {}, lastMsgs = {}, msgEls = {};
   let pinnedChats = {}, blockedUsers = {}, hiddenChats = {};
   let editingMsgId = null, selectedMsgId = null;
@@ -1635,12 +1636,18 @@ try {
     st.textContent = isOnline(u) ? "Online" : "offline";
     st.className = "status" + (isOnline(u)?"":" offline");
 
-    db.ref("users/"+u.uid).on("value", s => {
+    // Purana peer status listener hatao (leak fix)
+    if (chatPeerStatusRef) {
+      try { chatPeerStatusRef.off(); } catch (e) {}
+      chatPeerStatusRef = null;
+    }
+    chatPeerStatusRef = db.ref("users/" + u.uid);
+    chatPeerStatusRef.on("value", s => {
       const d = s.val();
-      if (d && currentChat?.uid===u.uid) {
+      if (d && currentChat && currentChat.uid === u.uid) {
         const on = isOnline(d);
         st.textContent = on ? "Online" : "offline";
-        st.className = "status" + (on?"":" offline");
+        st.className = "status" + (on ? "" : " offline");
       }
     });
 
@@ -4002,8 +4009,54 @@ let pipSwapped = false;
     return handleSystemBack();
   };
   function doLogout() {
-    if (userData) db.ref("users/"+userData.uid).update({ online:false, lastSeen:Date.now() });
-    if (presenceTimer) clearInterval(presenceTimer);
+    try {
+      if (userData) {
+        db.ref("users/" + userData.uid).update({ online: false, lastSeen: Date.now() });
+      }
+    } catch (e) {}
+
+    if (presenceTimer) {
+      clearInterval(presenceTimer);
+      presenceTimer = null;
+    }
+    if (presenceConnectedRef) {
+      try { presenceConnectedRef.off(); } catch (e) {}
+      presenceConnectedRef = null;
+    }
+    if (messagesRef) {
+      try { messagesRef.off(); } catch (e) {}
+      messagesRef = null;
+    }
+    if (chatPeerStatusRef) {
+      try { chatPeerStatusRef.off(); } catch (e) {}
+      chatPeerStatusRef = null;
+    }
+
+    // Global list listeners
+    try { db.ref("users").off(); } catch (e) {}
+    try { db.ref("lastMessages").off(); } catch (e) {}
+    if (userData) {
+      try { db.ref("unread/" + userData.uid).off(); } catch (e) {}
+      try { db.ref("pinned/" + userData.uid).off(); } catch (e) {}
+      try { db.ref("blocked/" + userData.uid).off(); } catch (e) {}
+      try { db.ref("hiddenChats/" + userData.uid).off(); } catch (e) {}
+    }
+
+    // Delivery ack room listeners
+    try {
+      Object.keys(deliveryRoomListeners || {}).forEach(function (room) {
+        try { db.ref("chats/" + room).off(); } catch (e2) {}
+      });
+    } catch (e) {}
+    deliveryRoomListeners = {};
+
+    currentChat = null;
+    userData = null;
+    msgEls = {};
+    try {
+      Object.keys(fileDataMap).forEach(function (k) { delete fileDataMap[k]; });
+    } catch (e) {}
+
     auth.signOut();
   }
 
