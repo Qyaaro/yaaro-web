@@ -1709,7 +1709,16 @@ try {
     div.ontouchmove = () => clearTimeout(pressTimer);
     box.appendChild(div);
     msgEls[id] = div;
-    box.scrollTop = box.scrollHeight;
+    // Smart scroll: neeche ho / apna msg → jump; upar padh rahe ho → mat hilaao
+    try {
+      var gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+      var nearBottom = gap < 120;
+      if (sent || nearBottom) {
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch (e) {
+      box.scrollTop = box.scrollHeight;
+    }
     if (!sent && !m.deleted && m.status !== "read") {
       var chatOpen = currentChat && roomId() &&
         document.getElementById("chat-screen") &&
