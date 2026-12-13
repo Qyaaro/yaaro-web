@@ -1351,7 +1351,7 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
       // Keep online + lastSeen while Firebase connected — even if minimized
       // Real offline is handled by onDisconnect when connection drops
       ref.update({ online: true, lastSeen: Date.now() });
-    }, 20000);
+    }, 30000);
 
     // beforeunload: try set offline (best-effort; onDisconnect is the reliable path)
     window.addEventListener("beforeunload", () => {
@@ -1361,8 +1361,8 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
 
   function isOnline(u) {
     if (!u) return false;
-    // online flag + recent heartbeat (90s window; covers minimize heartbeats)
-    return u.online === true && (Date.now() - (u.lastSeen || 0) < 90000);
+    // online flag + recent heartbeat (60s window)
+    return u.online === true && (Date.now() - (u.lastSeen || 0) < 60000);
   }
 
   function avatarHtml(u, sizeClass) {
