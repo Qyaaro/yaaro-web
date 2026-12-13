@@ -1289,7 +1289,7 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
         .catch(e => {
           btn.disabled = false;
           btn.textContent = "Signup";
-          err.textContent = e.code === "auth/email-already-in-use" ? "Email already registered" : "Signup fail";
+          err.textContent = "Signup fail. Email / password check karo ya dusra email try karo.";
           err.style.display = "block";
         });
     }).catch(function () {
@@ -1314,10 +1314,35 @@ auth.onIdTokenChanged(syncYaaroNativeAuth);
       }
     });
   }
+  let resendVerifyUntil = 0;
   function resendVerify() {
-    auth.currentUser?.sendEmailVerification().then(() => {
-      document.getElementById("verify-success").textContent = "Link dobara bhej diya!";
-      document.getElementById("verify-success").style.display = "block";
+    const btn = document.querySelector('[onclick="resendVerify()"]');
+    const now = Date.now();
+    if (now < resendVerifyUntil) {
+      const sec = Math.ceil((resendVerifyUntil - now) / 1000);
+      const ok = document.getElementById("verify-success");
+      if (ok) {
+        ok.textContent = "Ruko " + sec + "s, phir resend";
+        ok.style.display = "block";
+      }
+      return;
+    }
+    if (!auth.currentUser) return;
+    if (btn) btn.disabled = true;
+    auth.currentUser.sendEmailVerification().then(function () {
+      resendVerifyUntil = Date.now() + 60000;
+      const ok = document.getElementById("verify-success");
+      if (ok) {
+        ok.textContent = "Link dobara bhej diya! 60s baad phir try kar sakte ho.";
+        ok.style.display = "block";
+      }
+      if (btn) {
+        btn.disabled = true;
+        setTimeout(function () { btn.disabled = false; }, 60000);
+      }
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      alert("Resend fail — net check karo");
     });
   }
 
@@ -1597,18 +1622,27 @@ try {
     }
     if (!count) list.innerHTML = '<div class="empty"><p>No contacts yet</p></div>';
   }
-
+  
+let filterChatsTimer = null;
+  let filterContactsTimer = null;
+  
   function filterChats() {
-    const q = document.getElementById("search-input").value.toLowerCase();
-    document.querySelectorAll("#chats-list .chat-item").forEach(el => {
-      el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
-    });
+    if (filterChatsTimer) clearTimeout(filterChatsTimer);
+    filterChatsTimer = setTimeout(function () {
+      const q = (document.getElementById("search-input").value || "").toLowerCase();
+      document.querySelectorAll("#chats-list .chat-item").forEach(function (el) {
+        el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    }, 150);
   }
   function filterContacts() {
-    const q = (document.getElementById("contact-search")?.value || "").toLowerCase();
-    document.querySelectorAll("#contacts-list .chat-item").forEach(el => {
-      el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
-    });
+    if (filterContactsTimer) clearTimeout(filterContactsTimer);
+    filterContactsTimer = setTimeout(function () {
+      const q = (document.getElementById("contact-search")?.value || "").toLowerCase();
+      document.querySelectorAll("#contacts-list .chat-item").forEach(function (el) {
+        el.style.display = el.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    }, 150);
   }
   const fileDataMap = {};
   function openChat(u) {
