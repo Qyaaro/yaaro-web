@@ -1783,32 +1783,41 @@ try {
     el.ontouchmove = () => clearTimeout(pressTimer);
   }
 
-  function openFileMsg(id) {
+function openFileMsg(id) {
     const f = fileDataMap[id];
     if (!f || !f.data) { alert("File data nahi mili"); return; }
     try {
-      // data:URL se blob banao, phir open/download
-      const arr = f.data.split(",");
-      const mime = (arr[0].match(/:(.*?);/) || [])[1] || f.fileType || "application/octet-stream";
-      const bstr = atob(arr[1] || "");
+      const arr = String(f.data).split(",");
+      const b64 = arr[1] || "";
+      if (!b64) { alert("File data nahi mili"); return; }
+
+      const bstr = atob(b64);
       const u8 = new Uint8Array(bstr.length);
       for (let i = 0; i < bstr.length; i++) u8[i] = bstr.charCodeAt(i);
-      const blob = new Blob([u8], { type: mime });
+
+      // Kabhi bhi attacker MIME (text/html, image/svg+xml) mat use karo
+      const blob = new Blob([u8], { type: "application/octet-stream" });
       const url = URL.createObjectURL(blob);
-      // Download / open
+
+      // Filename sanitize — path / special chars hatao
+      var name = String(f.fileName || "download").replace(/[^\w.\-()+\s]/g, "_").slice(0, 120);
+      if (!name || name === "." || name === "..") name = "download";
+
       const a = document.createElement("a");
       a.href = url;
-      a.download = f.fileName || "file";
-      a.target = "_blank";
+      a.download = name;
+      a.rel = "noopener";
+      // target _blank mat — download force, HTML navigate risk kam
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
     } catch (e) {
       alert("File open nahi ho payi");
       console.error(e);
     }
   }
+  
   function updateTicks(id, m) {
     if (!m) return;
     if (m.deleted || m.edited) { updateMsgEl(id, m); return; }
