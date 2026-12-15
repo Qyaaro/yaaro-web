@@ -1480,15 +1480,15 @@ try {
     renderChats();
 });
     db.ref("hiddenChats/" + userData.uid).on("value", s => {
-    hiddenChats = s.val() || {};
-    hiddenCacheReady = true;
-    saveChatsCache();
-    renderChats();
+      hiddenChats = s.val() || {};
+      hiddenCacheReady = true;
+      saveChatsCache();
+      renderChats();
+    });
     db.ref("chatCleared/" + userData.uid).on("value", s => {
-    window._chatClearedMap = s.val() || {};
-    renderChats();
-});    
-  
+      window._chatClearedMap = s.val() || {};
+      renderChats();
+    });
     }
   }
 
