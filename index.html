@@ -1484,7 +1484,11 @@ try {
     hiddenCacheReady = true;
     saveChatsCache();
     renderChats();
-});
+    db.ref("chatCleared/" + userData.uid).on("value", s => {
+    window._chatClearedMap = s.val() || {};
+    renderChats();
+});    
+  
     }
   }
 
@@ -1531,9 +1535,13 @@ try {
       div.oncontextmenu = (e) => { e.preventDefault(); openChatListMenu(u, room, e); };
       const pin = pinned ? "📌 " : "";
       const uname = esc(displayUsername(u.username));
-      const timeStr = fmtList(last.time);
+      const clearedAt = (window._chatClearedMap && window._chatClearedMap[room]) || 0;
+      const isCleared = clearedAt && last.time && last.time <= clearedAt;
+      const timeStr = fmtList(isCleared ? clearedAt : last.time);
       const prevStyle = isUnread ? "color:#e8eaed;font-weight:500" : "";
-      const prevText = (last.sender === userData.uid ? "You: " : "") + esc(last.text || "");
+      const prevText = isCleared
+        ? "Chat cleared"
+        : ((last.sender === userData.uid ? "You: " : "") + esc(last.text || ""));
       const badge = isUnread ? '<div class="unread">' + (count > 99 ? "99+" : count) + "</div>" : "";
       div.innerHTML =
         avatarHtml(u) +
@@ -2018,7 +2026,7 @@ function saveFcmToken() {
     const isMine = m.sender === userData.uid;
     document.getElementById("msg-menu-edit").style.display = canEdit ? "block" : "none";
     var everyone = document.getElementById("msg-menu-del-everyone");
-    if (everyone) everyone.style.display = isMine ? "block" : "none";
+    if (everyone) everyone.style.display = (isMine && !m.deleted) ? "block" : "none";
     menu.style.display = "block";
     menu.style.transform = "";
     if (e && e.clientX) {
@@ -2191,24 +2199,8 @@ function saveFcmToken() {
     Object.keys(fileDataMap).forEach(k => delete fileDataMap[k]);
     window._chatClearedAt = window._chatClearedAt || {};
     window._chatClearedAt[room] = clearedAt;
-
-    // Chat list preview update (shared lastMessages)
-    db.ref("lastMessages/" + room).once("value").then(function (s) {
-      var cur = s.val() || {};
-      db.ref("lastMessages/" + room).set({
-        text: "Chat cleared",
-        sender: userData.uid,
-        time: clearedAt,
-        status: cur.status || "read"
-      });
-    }).catch(function () {
-      db.ref("lastMessages/" + room).set({
-        text: "Chat cleared",
-        sender: userData.uid,
-        time: clearedAt,
-        status: "read"
-      });
-    });
+    window._chatClearedMap = window._chatClearedMap || {};
+    window._chatClearedMap[room] = clearedAt;
     try { renderChats(); } catch (e) {}
   }
   function blockUser() {
@@ -4082,6 +4074,10 @@ let pipSwapped = false;
       try { chatPeerStatusRef.off(); } catch (e) {}
       chatPeerStatusRef = null;
     }
+    if (callsListener) {
+      try { callsListener.off(); } catch (e) {}
+      callsListener = null;
+    }
 
     // Global list listeners
     try { db.ref("users").off(); } catch (e) {}
@@ -4091,8 +4087,9 @@ let pipSwapped = false;
       try { db.ref("pinned/" + userData.uid).off(); } catch (e) {}
       try { db.ref("blocked/" + userData.uid).off(); } catch (e) {}
       try { db.ref("hiddenChats/" + userData.uid).off(); } catch (e) {}
+      try { db.ref("chatCleared/" + userData.uid).off(); } catch (e) {}
     }
-
+    
     // Delivery ack room listeners
     try {
       Object.keys(deliveryRoomListeners || {}).forEach(function (room) {
@@ -4100,7 +4097,8 @@ let pipSwapped = false;
       });
     } catch (e) {}
     deliveryRoomListeners = {};
-
+    window._chatClearedMap = {};
+    window._chatClearedAt = {};
     currentChat = null;
     userData = null;
     msgEls = {};
