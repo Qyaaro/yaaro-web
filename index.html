@@ -3852,12 +3852,11 @@ let pipSwapped = false;
       const avHtml = pu
         ? `<div class="avatar" style="background-image:url('${esc(pu)}');background-color:transparent;"></div>`
         : `<div class="avatar">${esc((c.otherName||"?")[0].toUpperCase())}</div>`;
-      div.innerHTML = `
-        ${avHtml}
-        <div class="chat-info">
-          <div class="top"><span class="name">\( {esc(displayUsername(c.otherName||"User"))}</span><span class="time"> \){fmtList(c.time)}</span></div>
-          <div class="preview" style="${c.result==='missed'||c.result==='rejected'?'color:#f85149':''}">${icon} ${dir} · ${statusTxt}</div>
-        </div>`;
+      div.innerHTML = avHtml +
+        '<div class="chat-info">' +
+          '<div class="top"><span class="name">' + esc(displayUsername(c.otherName || "User")) + '</span><span class="time">' + fmtList(c.time) + '</span></div>' +
+          '<div class="preview" style="' + ((c.result === "missed" || c.result === "rejected") ? "color:#f85149" : "") + '">' + icon + " " + dir + " · " + statusTxt + "</div>" +
+        "</div>";
       list.appendChild(div);
     });
   }
